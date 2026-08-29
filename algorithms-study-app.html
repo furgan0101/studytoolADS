@@ -63,6 +63,20 @@ h1.title em{font-style:italic;font-weight:500;color:var(--tum)}
 .chip.active .n{opacity:.85}
 .chip.t2.active{background:var(--accent);border-color:var(--accent);box-shadow:0 5px 14px rgba(196,98,45,.26)}
 .chip.full{width:100%;justify-content:space-between}
+
+/* search box */
+.search{position:relative;display:flex;align-items:center}
+.search input{width:100%;font-family:"JetBrains Mono",monospace;font-size:.76rem;color:var(--ink);
+  background:var(--card-face);border:1.5px solid var(--line);border-radius:9px;padding:11px 32px 11px 30px;transition:.18s}
+.search input::placeholder{color:var(--muted)}
+.search input:focus{outline:none;border-color:var(--tum);box-shadow:0 0 0 3px color-mix(in srgb,var(--tum) 16%,transparent)}
+.search .mag{position:absolute;left:11px;color:var(--muted);font-size:.9rem;line-height:1;pointer-events:none}
+.search .clr{position:absolute;right:8px;width:20px;height:20px;padding:0;border:none;border-radius:50%;
+  background:var(--paper-2);color:var(--ink-soft);font-size:.78rem;line-height:1;cursor:pointer;display:none}
+.search .clr.show{display:block}
+.search .clr:hover{background:var(--ink);color:var(--paper)}
+.shint{font-family:"JetBrains Mono",monospace;font-size:.62rem;letter-spacing:.06em;color:var(--muted);margin:8px 0 0;min-height:1em}
+.shint.none{color:var(--review)}
 .tools-left{display:flex;flex-direction:column;gap:8px}
 .tbtn{font-family:"JetBrains Mono",monospace;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;padding:11px 14px;border-radius:9px;border:1.5px solid var(--line);background:var(--card-face);color:var(--ink-soft);cursor:pointer;transition:.18s;display:flex;gap:9px;align-items:center;width:100%}
 .tbtn:hover{border-color:var(--ink);color:var(--ink)}
@@ -175,6 +189,14 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);font-fa
         <div class="pbar"><span id="pFill"></span></div>
         <div class="pstat"><b id="pKnown">0</b> known · <span id="pTotal">0</span> in this deck</div>
       </div></div>
+      <div class="pgroup"><p class="rowlabel">Search</p>
+        <div class="search">
+          <span class="mag">&#9906;</span>
+          <input id="search" type="text" placeholder="question, answer, topic…" autocomplete="off" spellcheck="false" aria-label="Search cards">
+          <button class="clr" id="searchClear" title="Clear search (Esc)" aria-label="Clear search">&times;</button>
+        </div>
+        <p class="shint" id="searchHint"></p>
+      </div>
       <div class="pgroup"><p class="rowlabel">Test</p><div class="chips" id="testChips"></div></div>
       <div class="pgroup"><p class="rowlabel">Question type</p><div class="chips" id="kindChips"></div></div>
       <div class="pgroup"><p class="rowlabel">Topic</p><div class="chips" id="topicChips"></div></div>
@@ -196,7 +218,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);font-fa
 
     <div class="deck-meta" id="deckMeta">
       <div class="deck-count">Card <b id="cardIdx">1</b> <span style="color:var(--muted)">/ <span id="cardTot">1</span></span></div>
-      <div class="hint"><kbd>←</kbd> <kbd>→</kbd> navigate · <kbd>Space</kbd> flip · <kbd>K</kbd> know · <kbd>R</kbd> review</div>
+      <div class="hint"><kbd>←</kbd> <kbd>→</kbd> navigate · <kbd>Space</kbd> flip · <kbd>K</kbd> know · <kbd>R</kbd> review · <kbd>/</kbd> search</div>
     </div>
 
     <div class="stage" id="stage">
@@ -635,7 +657,7 @@ CARDS.filter(c=>c.type==="concept"&&c.opts.length&&!c.opts.includes(c.ans))
 const IMGV="?v=8";   // bump to bust browser cache when images are regenerated
 const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const store=JSON.parse(localStorage.getItem("ea_progress2")||"{}");
-let fTest="all",fKind="all",fTopic="all",listMode=false;
+let fTest="all",fKind="all",fTopic="all",fQuery="",listMode=false;
 let deck=[],pos=0,order=[];
 const $=s=>document.querySelector(s);
 const el={card:$("#card"),fBadges:$("#fBadges"),fPnum:$("#fPnum"),fBody:$("#fBody"),bBody:$("#bBody"),
@@ -643,12 +665,20 @@ const el={card:$("#card"),fBadges:$("#fBadges"),fPnum:$("#fPnum"),fBody:$("#fBod
   testChips:$("#testChips"),kindChips:$("#kindChips"),topicChips:$("#topicChips"),
   pFill:$("#pFill"),pKnown:$("#pKnown"),pTotal:$("#pTotal"),
   listview:$("#listview"),stage:$("#stage"),nav:$("#nav"),deckMeta:$("#deckMeta"),
-  markKnow:$("#markKnow"),markRev:$("#markRev")};
+  markKnow:$("#markKnow"),markRev:$("#markRev"),
+  search:$("#search"),searchClear:$("#searchClear"),searchHint:$("#searchHint")};
 
-function count(over){
-  const f={test:fTest,kind:fKind,topic:fTopic,...over};
-  return CARDS.filter(c=>(f.test==="all"||c.t==f.test)&&(f.kind==="all"||c.kind===f.kind)&&(f.topic==="all"||c.topic===f.topic)).length;
+/* searchable text of a card, built once and cached on the card */
+function hay(c){
+  return c._hay||(c._hay=[c.lead,c.stem,c.ans,c.why,c.topic,c.prob,c.src,TEST_NAMES[c.t],KIND_LABELS[c.kind],...(c.opts||[])]
+    .filter(Boolean).join(" ").toLowerCase());
 }
+function matches(c,f){
+  return (f.test==="all"||c.t==f.test)&&(f.kind==="all"||c.kind===f.kind)&&(f.topic==="all"||c.topic===f.topic)
+    &&(!f.q||f.q.split(/\s+/).every(w=>hay(c).includes(w)));
+}
+function filters(over){return {test:fTest,kind:fKind,topic:fTopic,q:fQuery,...over};}
+function count(over){const f=filters(over);return CARDS.filter(c=>matches(c,f)).length;}
 function chip(v,label,n,active,cls){return `<button class="chip ${cls} ${active?'active':''}" data-v="${v}">${label} <span class="n">${n}</span></button>`;}
 function buildChips(){
   let th=chip("all","All tests",count({test:"all"}),fTest==="all","");
@@ -666,12 +696,14 @@ function buildChips(){
   el.topicChips.querySelectorAll(".chip").forEach(ch=>ch.onclick=()=>{fTopic=ch.dataset.v;rebuild();});
 }
 function rebuild(){
-  deck=CARDS.filter(c=>(fTest==="all"||c.t==fTest)&&(fKind==="all"||c.kind===fKind)&&(fTopic==="all"||c.topic===fTopic));
-  order=deck.map((_,i)=>i); pos=0; buildChips(); updateProgress();
+  const f=filters();
+  deck=CARDS.filter(c=>matches(c,f));
+  order=deck.map((_,i)=>i); pos=0; buildChips(); updateProgress(); updateSearchHint();
   if(listMode) renderList(); else { el.card.classList.remove("flip"); renderCard(); }
 }
+function emptyMsg(){return fQuery?`No card matches “${esc(fQuery)}”.`:"No cards match this filter.";}
 function renderCard(){
-  if(!deck.length){el.fBody.innerHTML="<div class='empty'>No cards match this filter.</div>";el.bBody.innerHTML="";el.fBadges.innerHTML="";el.fPnum.textContent="";el.cardIdx.textContent="0";el.cardTot.textContent="0";return;}
+  if(!deck.length){el.fBody.innerHTML=`<div class='empty'>${emptyMsg()}</div>`;el.bBody.innerHTML="";el.fBadges.innerHTML="";el.fPnum.textContent="";el.cardIdx.textContent="0";el.cardTot.textContent="0";return;}
   const c=deck[order[pos]];
   el.cardIdx.textContent=pos+1; el.cardTot.textContent=deck.length;
   const t2=c.t==2?"t2":"";
@@ -731,7 +763,7 @@ function mark(state){
 function updateProgress(){const total=deck.length,known=deck.filter(c=>store[c.id]==="know").length;
   el.pKnown.textContent=known;el.pTotal.textContent=total;el.pFill.style.width=total?(known/total*100)+"%":"0%";}
 function renderList(){
-  if(!deck.length){el.listview.innerHTML="<div class='empty'>No cards match this filter.</div>";return;}
+  if(!deck.length){el.listview.innerHTML=`<div class='empty'>${emptyMsg()}</div>`;return;}
   el.listview.innerHTML=deck.map((c,i)=>{const st=store[c.id]||"";
     const label=c.lead;
     const idx=c.type==="img"?(c.prob+(c.ver||"")):(c.prob?c.prob+c.sub:"◆");
@@ -754,6 +786,27 @@ el.markKnow.onclick=e=>{e.stopPropagation();mark("know");};
 el.markRev.onclick=e=>{e.stopPropagation();mark("rev");};
 $("#shuffle").onclick=()=>{for(let i=order.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[order[i],order[j]]=[order[j],order[i]];}pos=0;el.card.classList.remove("flip");renderCard();};
 $("#viewToggle").onclick=()=>toggleView(!listMode);
+
+/* ---- search ---- */
+function updateSearchHint(){
+  el.searchClear.classList.toggle("show",!!fQuery);
+  el.searchHint.classList.toggle("none",!!fQuery&&!deck.length);
+  el.searchHint.textContent=!fQuery?"":deck.length?`${deck.length} card${deck.length>1?"s":""} match`:"nothing found";
+}
+function setQuery(q){
+  q=q.trim().toLowerCase();
+  if(q===fQuery)return;
+  fQuery=q; el.card.classList.remove("flip"); rebuild();
+}
+let qTimer;
+el.search.oninput=()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>setQuery(el.search.value),140);};
+el.search.onkeydown=e=>{
+  if(e.key==="Escape"){e.stopPropagation();clearSearch(true);}
+  else if(e.key==="Enter"){clearTimeout(qTimer);setQuery(el.search.value);el.search.blur();}
+};
+function clearSearch(refocus){el.search.value="";clearTimeout(qTimer);setQuery("");if(refocus)el.search.focus();}
+el.searchClear.onclick=()=>clearSearch(true);
+
 $("#reset").onclick=()=>{if(confirm("Clear all your known / review marks?")){for(const k in store)delete store[k];localStorage.setItem("ea_progress2","{}");updateProgress();if(deck.length)syncMarks(deck[order[pos]]);if(listMode)renderList();}};
 
 const themeBtn=$("#theme");
@@ -766,7 +819,11 @@ function setPanel(open){panelEl.classList.toggle("collapsed",!open);scrimEl.clas
 $("#collapseX").onclick=()=>setPanel(false);pToggle.onclick=()=>setPanel(true);scrimEl.onclick=()=>setPanel(false);
 setPanel(!mq.matches);mq.addEventListener("change",e=>setPanel(!e.matches));
 
-document.addEventListener("keydown",e=>{if(listMode)return;
+document.addEventListener("keydown",e=>{
+  const typing=/^(input|textarea)$/i.test(e.target.tagName);
+  if(e.key==="/"&&!typing){e.preventDefault();setPanel(true);el.search.focus();el.search.select();return;}
+  if(e.key==="Escape"&&fQuery){clearSearch(typing);return;}
+  if(typing||listMode)return;
   if(e.key==="ArrowRight")go(1);else if(e.key==="ArrowLeft")go(-1);
   else if(e.key===" "){e.preventDefault();flip();}
   else if(e.key.toLowerCase()==="k")mark("know");else if(e.key.toLowerCase()==="r")mark("rev");});
