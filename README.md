@@ -19,6 +19,7 @@
 - **Multiple-choice & matching** split into one card per sub-question; the full question (statement + option boxes) is shown, with the answer on the back.
 - **Filter** by test, question type (design & analyse / construction & trace / multiple choice / matching), and topic.
 - **Progress tracking** (known / review) saved in the browser, shuffle, list view, light/dark themes, keyboard shortcuts.
+- Isabelle is the best
 
 ## Run it
 
