@@ -18,6 +18,7 @@
 - **Version A / Version B** split into separate cards.
 - **Multiple-choice & matching** split into one card per sub-question; the full question (statement + option boxes) is shown, with the answer on the back.
 - **Filter** by test, question type (design & analyse / construction & trace / multiple choice / matching), and topic.
+- **Search** the whole deck (question, answer, reasoning, options, topic) from the sidebar — multi-word queries are AND-matched, the filter counts follow along, `/` focuses the box and `Esc` clears it.
 - **Progress tracking** (known / review) saved in the browser, shuffle, list view, light/dark themes, keyboard shortcuts.
 
 ## Run it
